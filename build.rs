@@ -100,7 +100,33 @@ fn build_mac_cryptokit() {
             println!("cargo:rustc-link-search=native={}", path);
         });
 
-    println!("cargo:rustc-link-search=native={swift_scratch_path}/{arch}-apple-macosx/{profile}");
+    // Asked for rather than assembled, because where the package manager puts a
+    // built product is its own business and it has changed: Swift 6.4 builds
+    // through the Xcode build system by default and writes `out/Products/Debug`
+    // where it used to write `<triple>/debug`. A path spelled out here is a
+    // guess that goes stale on a toolchain upgrade, and it fails at the link
+    // step, naming only a missing library rather than the layout that moved.
+    let swift_bin_path = Command::new("swift")
+        .args(&[
+            "build",
+            "--show-bin-path",
+            "-c",
+            &profile,
+            "--triple",
+            &target,
+            "--scratch-path",
+            &swift_scratch_path,
+        ])
+        .current_dir("swift")
+        .output()
+        .expect("Asking Swift where it puts its built products failed.");
+    let swift_bin_path = String::from_utf8(swift_bin_path.stdout)
+        .expect("Swift reported a build directory that was not UTF-8.");
+    let swift_bin_path = swift_bin_path.trim();
+    if swift_bin_path.is_empty() {
+        panic!("Swift reported no build directory for target {target}.")
+    }
+    println!("cargo:rustc-link-search=native={swift_bin_path}");
     println!("cargo:rustc-link-lib=static=cryptokit");
     println!("cargo:rerun-if-changed=swift/Sources/*.swift");
     println!(
